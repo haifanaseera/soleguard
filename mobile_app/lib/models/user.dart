@@ -15,6 +15,7 @@ class NurseUser {
   final String footSensation;
   final String otherConditions;
   final String scenario; // what this demo nurse is meant to show
+  final double? weightKg; // body weight in kg; null if nurses.json has none
   final Color accentColor;
   final String sampleDataAsset; // sensor readings
   final String alertsAsset; // ML alerts in the alert contract format
@@ -33,6 +34,7 @@ class NurseUser {
     required this.footSensation,
     required this.otherConditions,
     required this.scenario,
+    this.weightKg,
     required this.accentColor,
     required this.sampleDataAsset,
     required this.alertsAsset,
@@ -69,6 +71,7 @@ class NurseUser {
       footSensation: json['foot_sensation'] as String,
       otherConditions: json['other_conditions'] as String,
       scenario: json['scenario'] as String,
+      weightKg: (json['weight_kg'] as num?)?.toDouble(),
       accentColor: _palette[index % _palette.length],
       sampleDataAsset: 'assets/app_demo/sample_shift_nurse$number.json',
       alertsAsset: 'assets/app_demo/alerts_nurse$number.json',

@@ -28,11 +28,24 @@ String riskLevelToString(RiskLevel level) {
 /// Fixed limits used ONLY as a backup when an ML alert file is missing.
 /// The real result comes from the personalized ML alerts (ml_personalization).
 class RiskThresholds {
-  static const double heelCaution = 60, heelAlert = 80;
-  static const double midfootCaution = 40, midfootAlert = 55;
-  static const double toeCaution = 50, toeAlert = 65;
+  static const double heelCaution = 85, heelAlert = 95;
+  static const double midfootCaution = 65, midfootAlert = 75; 
+  static const double toeCaution = 65, toeAlert = 75;
   static const double tempCaution = 36.5, tempAlert = 37.5;
   static const int standingCautionMin = 45, standingAlertMin = 90;
+
+  /// Body weight the fixed pressure limits above were chosen for. This is an
+  /// assumption for the prototype, not a clinical value.
+  static const double referenceWeightKg =60;
+
+  /// Scale for the pressure limits. Pressure is force over area, and the force
+  /// on the foot grows with body weight, so (assuming similar foot size and
+  /// gait) the limits grow in proportion. Clamped so a typing mistake cannot
+  /// switch the limits off. A missing weight means no scaling.
+  static double weightFactor(double? weightKg) {
+    if (weightKg == null || weightKg <= 0) return 1.0;
+    return (weightKg / referenceWeightKg).clamp(0.5, 1.8).toDouble();
+  }
 
   static RiskLevel _level(double v, double caution, double alert) {
     if (v > alert) return RiskLevel.alert;
@@ -40,9 +53,13 @@ class RiskThresholds {
     return RiskLevel.normal;
   }
 
-  static RiskLevel heel(double v) => _level(v, heelCaution, heelAlert);
-  static RiskLevel midfoot(double v) => _level(v, midfootCaution, midfootAlert);
-  static RiskLevel toe(double v) => _level(v, toeCaution, toeAlert);
+  /// [scale] is the result of [weightFactor]; temperature is not scaled.
+  static RiskLevel heel(double v, [double scale = 1.0]) =>
+      _level(v, heelCaution * scale, heelAlert * scale);
+  static RiskLevel midfoot(double v, [double scale = 1.0]) =>
+      _level(v, midfootCaution * scale, midfootAlert * scale);
+  static RiskLevel toe(double v, [double scale = 1.0]) =>
+      _level(v, toeCaution * scale, toeAlert * scale);
   static RiskLevel temperature(double v) => _level(v, tempCaution, tempAlert);
 }
 
@@ -156,21 +173,26 @@ class RiskAlert {
 
   /// BACKUP risk rules with fixed limits. Only used if an ML alert file is
   /// missing or incomplete. These ignore each nurse's personal baseline.
-  factory RiskAlert.evaluate(List<SensorReading> readings, int index) {
+  factory RiskAlert.evaluate(
+    List<SensorReading> readings,
+    int index, {
+    double? weightKg,
+  }) {
     final r = readings[index];
+    final scale = RiskThresholds.weightFactor(weightKg);
     final findings = <_Finding>[];
 
     void add(RiskLevel level, String reason) {
       if (level != RiskLevel.normal) findings.add(_Finding(level, reason));
     }
 
-    final heel = RiskThresholds.heel(r.pressure.heel);
+    final heel = RiskThresholds.heel(r.pressure.heel, scale);
     add(heel, _zoneText('Heel', heel, r.pressure.heel));
 
-    final mid = RiskThresholds.midfoot(r.pressure.midfoot);
+    final mid = RiskThresholds.midfoot(r.pressure.midfoot, scale);
     add(mid, _zoneText('Midfoot', mid, r.pressure.midfoot));
 
-    final toe = RiskThresholds.toe(r.pressure.toe);
+    final toe = RiskThresholds.toe(r.pressure.toe, scale);
     add(toe, _zoneText('Toe', toe, r.pressure.toe));
 
     // The temperature sensor can be unplugged (null): skip that check.

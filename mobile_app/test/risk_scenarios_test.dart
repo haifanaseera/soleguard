@@ -116,6 +116,10 @@ void main() {
 
     // Unknown nurse or time: no alert.
     expect(library.find('NURSE-99', at), isNull);
+
+    // Only nurses in the cohort have ML alerts (the insole sends NURSE-A).
+    expect(library.hasNurse('NURSE-01'), isTrue);
+    expect(library.hasNurse('NURSE-A'), isFalse);
     expect(library.find('NURSE-01', DateTime(2020, 1, 1)), isNull);
   });
 

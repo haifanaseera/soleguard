@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
+import '../services/ble_insole_source.dart';
 import '../services/insole_source.dart';
 import '../services/shift_repository.dart';
 import 'dashboard_screen.dart';
@@ -82,11 +83,11 @@ class _HomeShellState extends State<HomeShell> {
                 user: user,
                 shift: shift,
                 nurses: widget.authService.users,
-                // The first option is used by default. When Bluetooth is
-                // switched on, add this as the FIRST option, so the simulated
-                // insole stays as a one-tap fallback:
-                //   SourceOption('Bluetooth insole', () => BleInsoleSource()),
+                weightKg: () => widget.authService.weightKg,
+                // The first option is selected at the start. The simulated
+                // insole stays as a one-tap fallback if Bluetooth fails.
                 sources: [
+                  SourceOption('Bluetooth insole', () => BleInsoleSource()),
                   SourceOption(
                     'Simulated insole',
                     () => SimulatedInsoleSource(recorded: shift.readings),

@@ -23,7 +23,7 @@ If an alert file is missing, the app falls back to simple fixed-limit backup rul
 | Login | Sign in as one of the 10 demo nurses. Tap a nurse in the demo list to fill the form. |
 | Dashboard | Risk banner with the ML reasons, heel / midfoot / toe pressure, temperature, motion and battery. Playback controls and a shift timeline. |
 | History | Trend chart (heel, midfoot, toe or temperature) with bands where the ML model raised an alert, counts, and a list of readings. Filter to caution and alert only. |
-| Live | Readings arriving from an insole source, with the risk banner. Works today with a **simulated insole**; the real Bluetooth source plugs in later (see below). |
+| Live | Readings arriving from an insole source, with the risk banner. Works with the real **Bluetooth insole** or a **simulated insole** (see below). |
 | Profile | Nurse details, health profile from `nurses.json`, device ID, demo scenario, log out. |
 
 ### Dashboard details
@@ -37,20 +37,35 @@ If an alert file is missing, the app falls back to simple fixed-limit backup rul
 The Live tab shows readings arriving one per second from an *insole source*. Today the source is a **simulated insole** that replays the recorded shift as text in 20-byte chunks, exactly like the real insole's Bluetooth messages, so the whole receiving code is exercised without hardware.
 
 - **Connect / Disconnect**, with a status chip (not connected, connecting, connected, connection problem).
-- **Banner:** the app looks up the ML alert by the **nurse in the reading and its timestamp**, across all 10 nurses, so the banner follows whichever nurse's shift the insole is playing (all nurses share the same timestamps, so the nurse is part of the key). If no ML alert exists, it uses the simple backup rules and says so.
+- **Banner:** the app looks up the ML alert by the **nurse in the reading and its timestamp**, across all 10 nurses, so the banner follows whichever nurse's shift the insole is playing (all nurses share the same timestamps, so the nurse is part of the key). If no ML alert exists (for example for real readings from the insole), it uses simple fixed-limit rules and says so.
 - **Source switch:** when more than one source is available (Bluetooth insole and Simulated insole), choose between them above the Connect button. It is locked while connected.
 - **Warnings:** no data for 5 seconds, or the insole belongs to a different nurse than the one logged in.
 - **Unplugged sensor:** a switch simulates a null temperature, shown as "Sensor unplugged".
 
+## Body weight
+
+Body weight affects plantar pressure: pressure is force over area, and the force on the foot grows with body weight. The app therefore uses each nurse's weight:
+
+- **Profile:** shows the nurse's weight (field `weight_kg` in `nurses.json`) and lets you edit it. Edits last until you log out. A nurse with no weight in `nurses.json` gets 70 kg, shown as "default".
+- **Live tab:** the simple pressure limits (heel, midfoot, toe) are multiplied by `weight / 70`, limited to between 0.5 and 1.8. For example, a 105 kg nurse has limits 1.5 times higher. Temperature limits are not scaled. The banner shows the weight used.
+- **ML model (recorded nurses):** the ML alerts are precomputed by Person C's model. They change with weight only when the model and the simulated data include it; the app just displays them.
+
+Assumptions: similar foot size and gait across nurses, and 70 kg as the reference weight. The sensors are uncalibrated and on a relative 0 to 100 scale, so weight-adjusted limits are approximate and not clinical values.
+
 ## Demo day plan
 
-The agreed plan (Option A): the insole streams a **prepared nurse shift** over Bluetooth, and the app shows the ML alerts from the prepared alert files, matched by nurse and timestamp. Real live sensors with live ML are a stretch goal, because the ML model does not run on live readings yet.
+The demo has two honest parts:
+
+1. **Live insole (real sensors):** the Live tab shows real readings from the insole over Bluetooth. Press on the sensors and the numbers move. The banner uses simple fixed-limit rules and says so, because the ML model does not run on live readings yet.
+2. **ML personalization (recorded nurses):** on the Dashboard tab, log in as `n7` (Lakshmi Bhat) and press **Next alert**: a red alert appears at about 07:32:30, while her heel value is still below the fixed limits. Then `n5` (Joseph Pinto): his values look high, but the ML correctly says normal.
+
+The firmware also has a **stored-data mode** that replays the prepared shifts (`DEMO_NURSE`); the ML alerts then match by nurse and timestamp. The Dashboard replay covers the same story without hardware.
 
 Checklist:
 1. Power the ESP32 (it advertises as `SoleGuard-001`). Close nRF Connect on every other phone: only one phone can connect.
-2. Log in on the Android phone, open the **Live** tab, choose **Bluetooth insole**, press **Connect**.
-3. A shift is 200 readings at one per second, about 3 minutes. The first alerts appear around 1 to 2 minutes in (for example NURSE-09's temperature drift at about 2 minutes).
-4. If Bluetooth fails: press **Disconnect**, choose **Simulated insole**, press **Connect**. The same screen runs without hardware. The Dashboard tab also replays any shift with play/pause and a timeline.
+2. Log in on the Android phone as the nurse whose number is set in the firmware (`USER_ID`), open the **Live** tab, choose **Bluetooth insole**, press **Connect**.
+3. Temperature reads about 26 °C unless the probe touches skin (tape it to the skin under the foam, and give it a minute or two).
+4. If Bluetooth fails: press **Disconnect**, choose **Simulated insole**, press **Connect**. The same screen runs without hardware.
 5. Backup: keep a screen recording of the app working.
 
 ## Bluetooth link (from Person A, firmware)
@@ -63,11 +78,16 @@ The insole is a BLE server (ESP32); the phone app is the client.
 | Service UUID | `5a3b0001-6f1e-4c1a-9a53-501e6a7d0001` |
 | Characteristic UUID | `5a3b0002-6f1e-4c1a-9a53-501e6a7d0001` (NOTIFY and READ) |
 | Rate | one reading per second |
+| Pressure scale | a **relative 0 to 100 scale** (the firmware maps the 12-bit ADC reading onto 0 to 100). It is not kPa and not calibrated; the sensors saturate under a hard press. 0 means no load, and an unplugged sensor also reads about 0. |
+| Temperature | about 26 °C on the bench; about 30 to 35 °C against the skin after a minute or two |
+| Battery | `null` while the battery is not measured (older firmware sent 0; the Live tab hides both) |
+| Timestamp | in live-sensor mode it is **not a real clock**: it restarts at `2026-09-24T14:32:00` at each power-up and counts up one second per reading. The Live tab shows the phone's time when the reading arrived. |
+| user_id | set per insole in the firmware (`USER_ID`); in stored-data mode it is replaced by `DEMO_NURSE` |
 | Format | the contract JSON as UTF-8 text, ending with `\n` |
 | Packet size | firmware asks for MTU 247 (one reading per notification); otherwise 20-byte chunks. The app collects bytes until `\n`. |
 | Connections | only one phone at a time |
 
-The receiving code is in `lib/services/` (`line_assembler.dart`, `insole_source.dart`) and is tested by `test/live_test.dart`. The Bluetooth source itself, `ble_pending/ble_sensor_source.dart.txt`, is **written but untested** and not switched on; see `ble_pending/README.txt`.
+The receiving code is in `lib/services/` (`line_assembler.dart`, `insole_source.dart`) and is tested by `test/live_test.dart`. The Bluetooth source itself is `lib/services/ble_insole_source.dart` (uses the `flutter_blue_plus` package). Setup, Android permissions and a test checklist are in `BLUETOOTH_SETUP.md`. It needs a real Android phone: it does not work in Chrome or on an emulator.
 
 ## Demo accounts
 
@@ -153,7 +173,7 @@ Alert (output of the ML module):
 mobile_app/
 ├── pubspec.yaml
 ├── assets/app_demo/           nurses.json, sample shifts and ML alerts
-├── ble_pending/               Bluetooth source, written but untested
+├── BLUETOOTH_SETUP.md         Bluetooth setup and test checklist
 ├── test/
 │   ├── risk_scenarios_test.dart
 │   └── live_test.dart
@@ -167,7 +187,8 @@ mobile_app/
     │   ├── auth_service.dart      local demo login
     │   ├── shift_repository.dart  loads a shift and pairs readings with ML alerts
     │   ├── line_assembler.dart    rebuilds newline-terminated lines from Bluetooth chunks
-    │   └── insole_source.dart     insole source interface and the simulated insole
+    │   ├── insole_source.dart     insole source interface and the simulated insole
+    │   └── ble_insole_source.dart real Bluetooth insole (flutter_blue_plus)
     ├── widgets/
     │   └── ui_helpers.dart        colors, icons, time formatting
     └── screens/
@@ -182,13 +203,13 @@ mobile_app/
 ## What is real and what is placeholder
 
 - **Risk level:** comes from the ML module's exported alerts. The alerts are precomputed from the sample data, not calculated live in the app.
-- **Sensor data:** the Dashboard and History use recorded sample shifts. The Live tab uses a simulated insole. The real Bluetooth source is written but untested (`ble_pending/`).
+- **Sensor data:** the Dashboard and History use recorded sample shifts. The Live tab can use the real Bluetooth insole (the insole currently replays the team's prepared nurse shifts) or a simulated insole.
 - **Login:** credentials are checked against the demo nurses in `nurses.json`. The passwords are plain text in the source code and there is no server. This is a demo only. Do not use it for real patient data. For production, use a real authentication backend, HTTPS/TLS for all network calls, and encrypted storage on the device.
 - **Nurse profiles:** the names and health details are simulated test data, not real people.
 
 ## Planned next steps
 
-- Switch on and test the Bluetooth source on an Android phone with the real insole.
+- Test the Bluetooth connection with the real insole on an Android phone, and keep the simulated insole as the fallback.
 - Run the ML module on live readings instead of precomputed alerts.
 - Test on Android hardware.
 

@@ -27,6 +27,14 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _editWeight(BuildContext context) async {
+    final kg = await showDialog<double>(
+      context: context,
+      builder: (_) => _WeightDialog(initial: authService.weightKg),
+    );
+    if (kg != null) authService.setWeightKg(kg);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -93,6 +101,14 @@ class ProfileScreen extends StatelessWidget {
                 ('Other conditions', user.otherConditions),
                 ('Years in nursing', '${user.yearsInNursing}'),
               ],
+            ),
+            ListenableBuilder(
+              listenable: authService,
+              builder: (context, _) => _WeightCard(
+                kg: authService.weightKg,
+                isDefault: authService.weightIsDefault,
+                onEdit: () => _editWeight(context),
+              ),
             ),
             _DetailCard(
               title: 'Device and demo',
@@ -183,6 +199,126 @@ class _DetailCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _WeightCard extends StatelessWidget {
+  final double kg;
+  final bool isDefault;
+  final VoidCallback onEdit;
+  const _WeightCard({
+    required this.kg,
+    required this.isDefault,
+    required this.onEdit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.monitor_weight_outlined,
+                size: 18,
+                color: Color(0xFF2E7D6B),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'Body weight',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const Spacer(),
+              TextButton(onPressed: onEdit, child: const Text('Edit')),
+            ],
+          ),
+          Text(
+            '${kg.round()} kg${isDefault ? ' (default, not in the profile)' : ''}',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Heavier nurses press harder on the insole, so the simple live '
+            'pressure limits scale with weight. Edits last until you log out.',
+            style: TextStyle(fontSize: 12, color: Colors.black54),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WeightDialog extends StatefulWidget {
+  final double initial;
+  const _WeightDialog({required this.initial});
+
+  @override
+  State<_WeightDialog> createState() => _WeightDialogState();
+}
+
+class _WeightDialogState extends State<_WeightDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initial.round().toString());
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final kg = double.tryParse(_controller.text.trim().replaceAll(',', '.'));
+    if (kg == null || kg < 30 || kg > 200) {
+      setState(() => _error = 'Enter a weight between 30 and 200 kg.');
+      return;
+    }
+    Navigator.of(context).pop(kg);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Body weight'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Weight (kg)',
+              errorText: _error,
+            ),
+            onSubmitted: (_) => _save(),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'The live pressure limits scale with weight, so a heavier nurse '
+            'gets higher limits.',
+            style: TextStyle(fontSize: 12, color: Colors.black54),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Save')),
+      ],
     );
   }
 }

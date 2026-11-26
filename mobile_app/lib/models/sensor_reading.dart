@@ -28,7 +28,8 @@ class SensorReading {
   /// Null when the temperature sensor is unplugged.
   final double? temperatureCelsius;
   final String motionState; // standing, walking or sitting
-  final int batteryPercent;
+  /// Null when the battery level is not measured.
+  final int? batteryPercent;
 
   SensorReading({
     required this.deviceId,
@@ -50,7 +51,7 @@ class SensorReading {
       ),
       temperatureCelsius: (json['temperature_celsius'] as num?)?.toDouble(),
       motionState: json['motion_state'] as String,
-      batteryPercent: (json['battery_percent'] as num).toInt(),
+      batteryPercent: (json['battery_percent'] as num?)?.toInt(),
     );
   }
 

@@ -22,12 +22,17 @@ class LiveScreen extends StatefulWidget {
   /// Where readings can come from. The first option is selected at the start.
   final List<SourceOption> sources;
 
+  /// Body weight (kg) of the logged-in nurse. Read each time, so an edit on
+  /// the Profile screen applies to the next reading.
+  final double Function() weightKg;
+
   const LiveScreen({
     super.key,
     required this.user,
     required this.shift,
     required this.nurses,
     required this.sources,
+    required this.weightKg,
   });
 
   @override
@@ -140,7 +145,11 @@ class _LiveScreenState extends State<LiveScreen> {
       _alertFromMl = true;
     } else {
       // No ML alert exists for this reading: use the simple backup rules.
-      alert = RiskAlert.evaluate(_readings, _readings.length - 1);
+      alert = RiskAlert.evaluate(
+        _readings,
+        _readings.length - 1,
+        weightKg: widget.weightKg(),
+      );
       _alertFromMl = false;
     }
 
@@ -160,6 +169,9 @@ class _LiveScreenState extends State<LiveScreen> {
   Widget build(BuildContext context) {
     final source = _source;
     final reading = _readings.isEmpty ? null : _readings.last;
+    // The insole sends null, or 0, while the battery is not measured. A device
+    // that is transmitting cannot really be at 0%, so hide the chip for both.
+    final battery = reading?.batteryPercent;
     final busy = _status == LiveStatus.connecting;
     final connected = _status == LiveStatus.connected;
 
@@ -235,7 +247,9 @@ class _LiveScreenState extends State<LiveScreen> {
                     '${DateTime.now().difference(_lastArrival!).inSeconds} '
                     'seconds. The insole may be out of range.',
               ),
-            if (reading != null && reading.userId != widget.user.userId)
+            if (reading != null &&
+                reading.userId != widget.user.userId &&
+                (_library?.hasNurse(reading.userId) ?? false))
               _Notice(
                 icon: Icons.person_search,
                 color: Colors.blueGrey,
@@ -258,7 +272,11 @@ class _LiveScreenState extends State<LiveScreen> {
             if (reading == null || _alert == null)
               _Placeholder(connecting: busy, connected: connected)
             else ...[
-              _LiveBanner(alert: _alert!, fromMl: _alertFromMl),
+              _LiveBanner(
+                alert: _alert!,
+                fromMl: _alertFromMl,
+                weightKg: widget.weightKg(),
+              ),
               const SizedBox(height: 14),
               Wrap(
                 spacing: 8,
@@ -268,19 +286,30 @@ class _LiveScreenState extends State<LiveScreen> {
                     icon: motionIcon(reading.motionState),
                     label: reading.motionState,
                   ),
+                  if (battery != null && battery > 0)
+                    _Chip(
+                      icon: Icons.battery_full,
+                      label: '$battery%',
+                    ),
+                  _Chip(icon: Icons.sensors, label: reading.deviceId),
                   _Chip(
-                    icon: Icons.battery_full,
-                    label: '${reading.batteryPercent}%',
+                    icon: Icons.monitor_weight_outlined,
+                    label: '${widget.weightKg().round()} kg',
                   ),
                   _Chip(
                     icon: Icons.schedule,
-                    label: formatClock(reading.timestamp),
+                    // Live readings carry no real clock time (the insole counts
+                    // from power-up), so show when the phone received it. Readings
+                    // that match a recorded shift keep the shift's own time.
+                    label: formatClock(
+                      _alertFromMl ? reading.timestamp : (_lastArrival ?? reading.timestamp),
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 18),
               const Text(
-                'Pressure (kPa)',
+                'Pressure (relative units)',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 10),
@@ -441,7 +470,12 @@ class _Placeholder extends StatelessWidget {
 class _LiveBanner extends StatelessWidget {
   final RiskAlert alert;
   final bool fromMl;
-  const _LiveBanner({required this.alert, required this.fromMl});
+  final double weightKg;
+  const _LiveBanner({
+    required this.alert,
+    required this.fromMl,
+    required this.weightKg,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -491,7 +525,9 @@ class _LiveBanner extends StatelessWidget {
           Text(
             fromMl
                 ? 'ML alert (personal baseline)'
-                : 'Backup rules: no ML alert exists for this reading',
+                : 'Simple threshold rules, adjusted for body weight '
+                    '(${weightKg.round()} kg). The ML model does not run on '
+                    'live readings yet.',
             style: const TextStyle(color: Colors.white70, fontSize: 11.5),
           ),
         ],

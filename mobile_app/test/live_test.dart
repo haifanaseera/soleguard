@@ -122,6 +122,18 @@ void main() {
       );
       expect(r.temperatureCelsius, isNull);
     });
+
+    test('a null battery (not measured) parses', () {
+      final noBattery = sample.replaceFirst(
+        '"battery_percent":78',
+        '"battery_percent":null',
+      );
+      final r = SensorReading.fromJson(
+        jsonDecode(noBattery) as Map<String, dynamic>,
+      );
+      expect(r.batteryPercent, isNull);
+      expect(r.temperatureCelsius, 34.0); // the rest of the reading is intact
+    });
   });
 
   group('ChunkedInsoleSource', () {

@@ -35,6 +35,9 @@ class AlertLibrary {
       _byNurse[userId]?[timestamp];
 
   int get nurseCount => _byNurse.length;
+
+  /// True if there are ML alerts for this nurse.
+  bool hasNurse(String userId) => _byNurse.containsKey(userId);
 }
 
 class ShiftRepository {

@@ -150,7 +150,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   _MetaRow(reading: reading, usedFallback: widget.shift.usedFallback),
                   const SizedBox(height: 20),
                   const Text(
-                    'Pressure (kPa)',
+                    'Pressure (relative units)',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -326,10 +326,11 @@ class _MetaRow extends StatelessWidget {
           icon: motionIcon(reading.motionState),
           label: reading.motionState,
         ),
-        _MetaChip(
-          icon: Icons.battery_full,
-          label: '${reading.batteryPercent}%',
-        ),
+        if (reading.batteryPercent != null)
+          _MetaChip(
+            icon: Icons.battery_full,
+            label: '${reading.batteryPercent}%',
+          ),
         if (usedFallback)
           const _MetaChip(
             icon: Icons.info_outline,
