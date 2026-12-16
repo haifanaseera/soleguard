@@ -5,6 +5,7 @@ import '../models/alert.dart';
 import '../models/sensor_reading.dart';
 import '../models/user.dart';
 import '../services/insole_source.dart';
+import '../services/ml_live_scorer.dart';
 import '../services/shift_repository.dart';
 import '../widgets/ui_helpers.dart';
 
@@ -66,6 +67,17 @@ class _LiveScreenState extends State<LiveScreen> {
 
   int _sourceIndex = 0;
 
+  /// Risk banner: the simple rules (default), or the personalised ML scoring
+  /// that runs on this phone (experimental).
+  bool _mlMode = false;
+  int _baselineSeconds = 300;
+  MlLiveScorer? _scorer;
+  bool _scorerReplay = false;
+  int _scorerBaselineSeconds = 0;
+  double? _learningProgress;
+  String? _learningLabel;
+  bool _onDevice = false;
+
   @override
   void initState() {
     super.initState();
@@ -104,6 +116,10 @@ class _LiveScreenState extends State<LiveScreen> {
       _alert = null;
       _received = 0;
       _lastArrival = null;
+      // The ML scorer is kept: a Bluetooth drop and reconnect must not make
+      // the nurse wait through the learning period again.
+      _learningProgress = null;
+      _learningLabel = null;
     });
     await source.start();
   }
@@ -138,6 +154,39 @@ class _LiveScreenState extends State<LiveScreen> {
     _readings.add(reading);
     if (_readings.length > _maxKept) _readings.removeAt(0);
 
+    if (_mlMode) {
+      // A recorded replay uses the model's own 30-minute baseline, so it
+      // reproduces the recorded alerts. Live readings are scored in
+      // 10-second windows with the chosen (shorter) baseline.
+      final replay = _source is SimulatedInsoleSource;
+      final weight = widget.weightKg();
+      if (_scorer == null ||
+          _scorerReplay != replay ||
+          (!replay && _scorerBaselineSeconds != _baselineSeconds)) {
+        _scorer = MlLiveScorer(
+          weightKg: weight,
+          learningSeconds: _baselineSeconds,
+          replay: replay,
+        );
+        _scorerReplay = replay;
+        _scorerBaselineSeconds = _baselineSeconds;
+      }
+      // A new weight rescales the baseline and the limits; it does not
+      // make the nurse learn again.
+      _scorer!.weightKg = weight;
+      final result = _scorer!.score(reading);
+      setState(() {
+        _alert = result.alert;
+        _alertFromMl = false;
+        _onDevice = true;
+        _learningProgress = result.learningProgress;
+        _learningLabel = _scorer!.learningLabel(reading.userId);
+        _lastArrival = DateTime.now();
+        _received++;
+      });
+      return;
+    }
+
     final ml = _findMl(reading);
     final RiskAlert alert;
     if (ml != null) {
@@ -155,6 +204,8 @@ class _LiveScreenState extends State<LiveScreen> {
 
     setState(() {
       _alert = alert;
+      _onDevice = false;
+      _learningProgress = null;
       _lastArrival = DateTime.now();
       _received++;
     });
@@ -214,6 +265,64 @@ class _LiveScreenState extends State<LiveScreen> {
               ),
               const SizedBox(height: 12),
             ],
+            Row(
+              children: [
+                const Text('Risk banner', style: TextStyle(fontSize: 13)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Simple rules')),
+                      ButtonSegment(
+                        value: true,
+                        label: Text('ML (experimental)'),
+                      ),
+                    ],
+                    selected: {_mlMode},
+                    onSelectionChanged: (s) => setState(() {
+                      _mlMode = s.first;
+                      _scorer = null;
+                      _learningProgress = null;
+                      _learningLabel = null;
+                    }),
+                  ),
+                ),
+              ],
+            ),
+            if (_mlMode) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Text('Baseline', style: TextStyle(fontSize: 13)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SegmentedButton<int>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 120, label: Text('2 min')),
+                        ButtonSegment(value: 180, label: Text('3 min')),
+                        ButtonSegment(value: 300, label: Text('5 min')),
+                      ],
+                      selected: {_baselineSeconds},
+                      onSelectionChanged: (connected || busy)
+                          ? null
+                          : (s) => setState(() => _baselineSeconds = s.first),
+                    ),
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'Stand, shift your weight and walk normally while the '
+                  'baseline is learned. A recorded replay always uses the '
+                  'model’s 30-minute baseline.',
+                  style: TextStyle(fontSize: 11.5, color: Colors.black45),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
             Row(
               children: [
                 _StatusChip(status: _status),
@@ -276,6 +385,9 @@ class _LiveScreenState extends State<LiveScreen> {
                 alert: _alert!,
                 fromMl: _alertFromMl,
                 weightKg: widget.weightKg(),
+                onDevice: _onDevice,
+                learningProgress: _learningProgress,
+                learningLabel: _learningLabel,
               ),
               const SizedBox(height: 14),
               Wrap(
@@ -471,16 +583,45 @@ class _LiveBanner extends StatelessWidget {
   final RiskAlert alert;
   final bool fromMl;
   final double weightKg;
+  final bool onDevice;
+  final double? learningProgress;
+  final String? learningLabel;
   const _LiveBanner({
     required this.alert,
     required this.fromMl,
     required this.weightKg,
+    this.onDevice = false,
+    this.learningProgress,
+    this.learningLabel,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = riskColor(alert.riskLevel);
+    // While the baseline is being learned (and nothing is wrong), show a
+    // neutral "learning" banner instead of a green "normal".
+    final learning =
+        learningProgress != null && alert.riskLevel == RiskLevel.normal;
+    final color = learning
+        ? const Color(0xFF546E7A)
+        : riskColor(alert.riskLevel);
     final lines = alert.reasonLines;
+    final title = learning
+        ? 'LEARNING BASELINE'
+        : riskLevelToString(alert.riskLevel).toUpperCase();
+    final icon = learning ? Icons.hourglass_top : riskIcon(alert.riskLevel);
+
+    final String footer;
+    if (fromMl) {
+      footer = 'ML alert (personal baseline)';
+    } else if (onDevice) {
+      footer = 'Personalised ML scoring on this phone (experimental). '
+          'Pressure is adjusted for ${weightKg.round()} kg.';
+    } else {
+      footer = 'Simple threshold rules, adjusted for body weight '
+          '(${weightKg.round()} kg). Switch to ML for the personalised '
+          'model.';
+    }
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 400),
       width: double.infinity,
@@ -494,10 +635,10 @@ class _LiveBanner extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(riskIcon(alert.riskLevel), color: Colors.white, size: 30),
+              Icon(icon, color: Colors.white, size: 30),
               const SizedBox(width: 12),
               Text(
-                riskLevelToString(alert.riskLevel).toUpperCase(),
+                title,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 20,
@@ -507,7 +648,29 @@ class _LiveBanner extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          if (lines.isEmpty)
+          if (learning) ...[
+            const Text(
+              'Keep standing, shifting your weight and walking normally.',
+              style: TextStyle(color: Colors.white, fontSize: 13),
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: learningProgress,
+                minHeight: 8,
+                backgroundColor: Colors.white24,
+                valueColor: const AlwaysStoppedAnimation(Colors.white),
+              ),
+            ),
+            if (learningLabel != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                learningLabel!,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+            ],
+          ] else if (lines.isEmpty)
             const Text(
               'No risk detected',
               style: TextStyle(color: Colors.white70),
@@ -523,11 +686,7 @@ class _LiveBanner extends StatelessWidget {
               ),
           const SizedBox(height: 10),
           Text(
-            fromMl
-                ? 'ML alert (personal baseline)'
-                : 'Simple threshold rules, adjusted for body weight '
-                    '(${weightKg.round()} kg). The ML model does not run on '
-                    'live readings yet.',
+            footer,
             style: const TextStyle(color: Colors.white70, fontSize: 11.5),
           ),
         ],

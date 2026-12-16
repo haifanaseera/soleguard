@@ -28,15 +28,24 @@ String riskLevelToString(RiskLevel level) {
 /// Fixed limits used ONLY as a backup when an ML alert file is missing.
 /// The real result comes from the personalized ML alerts (ml_personalization).
 class RiskThresholds {
-  static const double heelCaution = 85, heelAlert = 95;
-  static const double midfootCaution = 65, midfootAlert = 75; 
-  static const double toeCaution = 65, toeAlert = 75;
+  static const double heelCaution = 90, heelAlert = 95;
+  static const double midfootCaution = 75, midfootAlert = 85;
+  static const double toeCaution = 75, toeAlert = 85;
   static const double tempCaution = 36.5, tempAlert = 37.5;
-  static const int standingCautionMin = 45, standingAlertMin = 90;
+  static const int standingCautionMin = 50, standingAlertMin = 90;
 
   /// Body weight the fixed pressure limits above were chosen for. This is an
   /// assumption for the prototype, not a clinical value.
-  static const double referenceWeightKg =60;
+  static const double referenceWeightKg = 70;
+
+  /// Label for a body weight, from the ranges Person C uses for the simulated
+  /// nurses: Light (up to 62 kg), Medium (63 to 71 kg), Heavy (72 kg and up).
+  /// It is only a label; the limits use the exact weight.
+  static String weightCategory(double kg) {
+    if (kg < 63) return 'Light';
+    if (kg < 72) return 'Medium';
+    return 'Heavy';
+  }
 
   /// Scale for the pressure limits. Pressure is force over area, and the force
   /// on the foot grows with body weight, so (assuming similar foot size and

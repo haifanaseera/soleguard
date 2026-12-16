@@ -21,8 +21,8 @@ import 'insole_source.dart';
 ///  - Android allows only 5 scans per 30 seconds, so do not press Connect
 ///    again and again.
 ///  - Android asks for an MTU of 512 by itself when connecting.
-///  - Educational projects can use the package for free, with no licence
-///    argument.
+///  - flutter_blue_plus 2.x needs a licence argument on connect(). Educational
+///    and nonprofit projects use License.nonprofit (free).
 class BleInsoleSource extends ChunkedInsoleSource {
   static const String deviceName = 'SoleGuard-001';
   static final Guid serviceUuid = Guid('5a3b0001-6f1e-4c1a-9a53-501e6a7d0001');
@@ -143,7 +143,7 @@ class BleInsoleSource extends ChunkedInsoleSource {
       Object? lastError;
       for (var attempt = 1; attempt <= 3; attempt++) {
         try {
-          await device.connect(license: License.free);
+          await device.connect(license: License.nonprofit);
           lastError = null;
           break;
         } catch (e) {

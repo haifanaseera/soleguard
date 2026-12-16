@@ -44,21 +44,33 @@ void main() {
     });
   });
 
-  group('risk rules with weight', () {
-    final heavyPress = _reading(heel: 70); // heel 70
+  group('weightCategory', () {
+    test('uses the ranges of the simulated cohort', () {
+      expect(RiskThresholds.weightCategory(55), 'Light');
+      expect(RiskThresholds.weightCategory(62), 'Light');
+      expect(RiskThresholds.weightCategory(63), 'Medium');
+      expect(RiskThresholds.weightCategory(70), 'Medium');
+      expect(RiskThresholds.weightCategory(71), 'Medium');
+      expect(RiskThresholds.weightCategory(72), 'Heavy');
+      expect(RiskThresholds.weightCategory(80), 'Heavy');
+    });
+  });
 
-    test('without a weight the original limits apply (heel 70 is a caution)', () {
+  group('risk rules with weight', () {
+    final heavyPress = _reading(heel: 92); // heel 92 
+
+    test('without a weight the original limits apply (heel 92 is a caution)', () {
       expect(_level(heavyPress), RiskLevel.caution);
       expect(_level(heavyPress, weightKg: 70), RiskLevel.caution);
     });
 
     test('the same reading is normal for a heavier nurse', () {
-      // 105 kg: heel caution limit becomes 60 x 1.5 = 90.
+      // 105 kg: heel caution limit becomes 90 x 1.5 = 135.
       expect(_level(heavyPress, weightKg: 105), RiskLevel.normal);
     });
 
     test('the same reading is an alert for a lighter nurse', () {
-      // 50 kg: factor 0.714, heel alert limit becomes 80 x 0.714 = 57.
+      // 50 kg: factor 0.714, heel alert limit becomes 95 x 0.714 = 68.
       expect(_level(heavyPress, weightKg: 50), RiskLevel.alert);
     });
 
@@ -69,7 +81,7 @@ void main() {
     });
 
     test('midfoot and toe limits scale too', () {
-      final r = _reading(midfoot: 50, toe: 55); // both over the 70 kg caution limits
+      final r = _reading(midfoot: 78, toe: 80); // both over the 70 kg caution limits
       expect(_level(r, weightKg: 70), RiskLevel.caution);
       expect(_level(r, weightKg: 105), RiskLevel.normal);
     });

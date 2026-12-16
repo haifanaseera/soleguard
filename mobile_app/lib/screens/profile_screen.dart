@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/alert.dart';
 import '../models/user.dart';
 import '../services/auth_service.dart';
 import 'login_screen.dart';
@@ -243,7 +244,8 @@ class _WeightCard extends StatelessWidget {
             ],
           ),
           Text(
-            '${kg.round()} kg${isDefault ? ' (default, not in the profile)' : ''}',
+            '${kg.round()} kg · ${RiskThresholds.weightCategory(kg)}'
+            '${isDefault ? ' (default, not in the profile)' : ''}',
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
