@@ -181,9 +181,9 @@ class TestSafetyLimits(unittest.TestCase):
     def test_baseline_learned_while_at_risk_still_alerts(self):
         # A nurse whose "normal" was learned at dangerously high values:
         # the personal baseline alone would call heel 90 normal.
-        risky = normal_calibration(heel_shift=45)   # heel mean about 85
+        risky = normal_calibration(heel_shift=60)   # heel mean about 85
         base = PersonalBaseline.calibrate("NURSE-A", risky)
-        out = RiskDetector(base).evaluate(make_reading(heel=88))
+        out = RiskDetector(base).evaluate(make_reading(heel=98))
         self.assertEqual(out["risk_level"], "alert")
 
     def test_just_under_the_limit_is_not_a_safety_alert(self):
@@ -278,7 +278,7 @@ class TestLiveScorer(unittest.TestCase):
         self.assertIsNone(out["reason"])
 
     def test_dangerous_reading_alerts_even_while_learning(self):
-        out = self.scorer().process_reading(make_reading(heel=95, user_id="NURSE-NEW"))
+        out = self.scorer().process_reading(make_reading(heel=100, user_id="NURSE-NEW"))
         self.assertEqual(out["risk_level"], "alert")
 
     def test_scores_after_calibration(self):
@@ -607,7 +607,7 @@ class TestBodyWeight(unittest.TestCase):
         base = PersonalBaseline.calibrate("NURSE-A", normal_calibration(), weight_kg=55)
         out = RiskDetector(base).evaluate(make_reading(heel=75))
         self.assertEqual(out["risk_level"], "alert")
-        self.assertIn("above safe limit 62.9", out["reason"])
+        self.assertIn("above safe limit 74.6", out["reason"])
 
     def test_weight_is_saved_with_the_baseline(self):
         base = PersonalBaseline.calibrate("NURSE-A", normal_calibration(), weight_kg=72)

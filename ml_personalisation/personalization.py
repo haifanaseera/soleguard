@@ -80,10 +80,10 @@ CALIBRATION_READINGS = 60          # first 30 min (60 x 30 s)
 # SAFETY NET: a reading ABOVE any of these limits is always an alert,
 # even if it looks normal for this nurse (for example a baseline that
 # was learned while the nurse was already at risk).
-# PLACEHOLDER VALUES: they are the alert limits in the mobile app's
-# demo rules (pressure in the sensor's units, temperature in deg C),
-# not clinical values. Replace them with limits agreed with the guide.
-SAFETY_LIMITS = {"heel": 80.0, "midfoot": 55.0, "toe": 65.0, "temperature": 37.5}
+# These are the alert levels agreed for the app (RiskThresholds in alert.dart),
+# for a 70 kg person, in the sensor's relative units (temperature in deg C).
+# They are not clinical values.
+SAFETY_LIMITS = {"heel": 95.0, "midfoot": 85.0, "toe": 85.0, "temperature": 37.5}
 
 # The pressure limits above (and the simulated data) are for this body weight.
 REFERENCE_WEIGHT_KG = 70.0
